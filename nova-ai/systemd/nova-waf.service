@@ -1,0 +1,14 @@
+[Unit]
+Description=WAF-NOVA Isolated Read-Only AI Assistant
+After=network.target soc-backend.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/waf-nova
+ExecStart=/opt/waf-nova/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001 --workers 1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,70 @@
+{
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "response_id": {
+        "type": "keyword"
+      },
+      "idempotency_key": {
+        "type": "keyword"
+      },
+      "incident_id": {
+        "type": "keyword"
+      },
+      "source_ip": {
+        "type": "ip"
+      },
+      "waf_target": {
+        "type": "keyword"
+      },
+      "action": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "reason": {
+        "type": "text"
+      },
+      "severity": {
+        "type": "keyword"
+      },
+      "ttl_minutes": {
+        "type": "integer"
+      },
+      "expires_at": {
+        "type": "date"
+      },
+      "requested_by": {
+        "type": "keyword"
+      },
+      "requested_at": {
+        "type": "date"
+      },
+      "applied_at": {
+        "type": "date"
+      },
+      "verified_at": {
+        "type": "date"
+      },
+      "unblocked_at": {
+        "type": "date"
+      },
+      "verification_detail": {
+        "type": "text"
+      },
+      "waf_blocklist_present": {
+        "type": "boolean"
+      },
+      "waf_probe_http_code": {
+        "type": "integer"
+      },
+      "error_message": {
+        "type": "text"
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+# Secrets & environment files
+.env
+*.env
+!.env.example
+**/.env
+!**/.env.example
+secrets/
+**/secrets/
+*.key
+*.pem
+*.crt
+*_ed25519
+*_ed25519.pub
+
+# Runtime logs, SQLite state & rule history snapshots
+logs/
+**/logs/
+data/
+**/data/
+configs/detection-rules/history/
+**/configs/detection-rules/history/
+*.log
+*.db
+*.sqlite3
+
+# Python cache & virtual environments
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+venv/
+.venv/
+
+# Backups & OS clutter
+backup_*.json
+*.bak
+*.bak.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

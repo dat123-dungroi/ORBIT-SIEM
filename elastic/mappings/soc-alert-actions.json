@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "action_id": {
+        "type": "keyword"
+      },
+      "alert_id": {
+        "type": "keyword"
+      },
+      "action_type": {
+        "type": "keyword"
+      },
+      "actor": {
+        "type": "keyword"
+      },
+      "previous_value": {
+        "type": "keyword"
+      },
+      "new_value": {
+        "type": "keyword"
+      },
+      "details": {
+        "type": "text"
+      }
+    }
+  }
+}

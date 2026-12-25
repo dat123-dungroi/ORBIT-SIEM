@@ -1,0 +1,127 @@
+{
+  "description": "Enterprise SOC WAF Parser & ECS Normalizer (Multi-Rule Priority + Synced Msg + SOC_BLOCKLIST)",
+  "processors": [
+    {
+      "drop": {
+        "description": "Drop standalone boundary marker lines if any",
+        "if": "ctx.message != null && ctx.message.startsWith('---') && ctx.message.endsWith('--') && ctx.message.length() < 30"
+      }
+    },
+    {
+      "set": {
+        "description": "Record real Elasticsearch ingest timestamp without modifying @timestamp",
+        "field": "event.ingested",
+        "value": "{{_ingest.timestamp}}"
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract ModSecurity first rule details",
+        "field": "message",
+        "patterns": [
+          "%{DATA}\\[id \"%{NUMBER:waf.rule_id}\"\\]%{DATA}\\[msg \"%{DATA:waf.msg}\"\\]%{DATA}\\[severity \"%{DATA:waf.severity}\"\\]"
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract transaction unique_id if present",
+        "field": "message",
+        "patterns": [
+          "%{DATA}\\[unique_id \"%{DATA:transaction.id}\"\\]"
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract full URI (with query string) from Section B or Access Log, fallback to [uri]",
+        "field": "message",
+        "patterns": [
+          "---B--\\n%{WORD:http.request.method} %{NOTSPACE:url.path} HTTP/%{NUMBER}",
+          "\"%{WORD:http.request.method} %{NOTSPACE:url.path} HTTP/%{NUMBER}\"",
+          "%{DATA}\\[uri \"%{DATA:url.path}\"\\]"
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract User-Agent from Section B or Access Log",
+        "field": "message",
+        "patterns": [
+          "User-Agent: %{DATA:user_agent.original}\\r?\\n",
+          "\"%{WORD} %{DATA} HTTP/%{NUMBER}\" %{NUMBER} %{NUMBER} \"%{DATA}\" \"%{DATA:user_agent.original}\""
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract Source IP, Destination IP, Transaction ID",
+        "field": "message",
+        "patterns": [
+          "%{DATA}\\[client %{IP:source.ip}",
+          ", client: %{IP:source.ip}",
+          "%{DATA}\\] %{NOTSPACE:transaction.id} %{IP:source.ip} %{NUMBER:source.port} %{IP:destination.ip} %{NUMBER:destination.port:int}",
+          "%{IPORHOST:source.ip} - "
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract HTTP response status code",
+        "field": "message",
+        "patterns": [
+          "HTTP/%{NUMBER} %{NUMBER:http.response.status_code:int}",
+          "\" %{NUMBER:http.response.status_code:int} %{NUMBER} \""
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract real target website from HTTP Host header or Nginx access/error log host field",
+        "field": "message",
+        "patterns": [
+          "Host: %{NOTSPACE:destination.domain}\\r?\\n",
+          ", host: \"%{DATA:destination.domain}\"",
+          "host=\"%{DATA:destination.domain}\""
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "grok": {
+        "description": "Extract WAF listener IP from ModSecurity [hostname] into observer.ip",
+        "field": "message",
+        "patterns": [
+          "%{DATA}\\[hostname \"%{DATA:observer.ip}\"\\]"
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "drop": {
+        "description": "Drop events without source IP to prevent false attribution",
+        "if": "ctx.source?.ip == null"
+      }
+    },
+    {
+      "script": {
+        "description": "Multi-rule extraction, Priority Attack Classification & ECS Normalization",
+        "source": "\n                    if (ctx.waf == null) { ctx.waf = [:]; }\n                    if (ctx.http == null) { ctx.http = [:]; }\n                    if (ctx.http.response == null) { ctx.http.response = [:]; }\n                    if (ctx.event == null) { ctx.event = [:]; }\n                    if (ctx.rule == null) { ctx.rule = [:]; }\n                    if (ctx.attack == null) { ctx.attack = [:]; }\n                    if (ctx.observer == null) { ctx.observer = [:]; }\n                    if (ctx.network == null) { ctx.network = [:]; }\n                    if (ctx.url == null) { ctx.url = [:]; }\n\n                    // Detect Nginx native SOC Blocklist enforcement (\"access forbidden by rule\" in error.log)\n                    boolean isSocBlocklist = (ctx.log_type == 'nginx_error' && ctx.message != null && ctx.message.contains('access forbidden by rule'));\n\n                    if (isSocBlocklist) {\n                        ctx.waf.action = 'BLOCK';\n                        ctx.http.response.status_code = 403;\n                        ctx.waf.rule_id = 'SOC_BLOCKLIST';\n                        ctx.waf.attack_type = 'SOC IP Blocklist Enforced';\n                        ctx.attack.type = 'soc_blocklist';\n                        ctx.waf.msg = 'Blocked by SOC Active IP Blocklist (/etc/nginx/soc/blocklist.conf)';\n                        ctx.waf.severity = 'CRITICAL';\n                        ctx.rule.id = 'SOC_BLOCKLIST';\n                        ctx.rule.name = ctx.waf.msg;\n                    } else {\n                        // Scan ALL matched ModSecurity rule IDs in the transaction\n                        List allRules = new ArrayList();\n                        if (ctx.message != null) {\n                            int idx = 0;\n                            while (idx >= 0) {\n                                idx = ctx.message.indexOf('[id \"', idx);\n                                if (idx >= 0) {\n                                    int start = idx + 5;\n                                    int end = ctx.message.indexOf('\"', start);\n                                    if (end > start) {\n                                        String rid = ctx.message.substring(start, end);\n                                        if (!allRules.contains(rid)) {\n                                            allRules.add(rid);\n                                        }\n                                        idx = end + 1;\n                                    } else {\n                                        break;\n                                    }\n                                }\n                            }\n                        }\n\n                        // Select highest-priority real attack rule; anomaly meta-rules (949110/980130) have lowest rank\n                        // Reset placeholder '-' / '403_ENFORCED' so pipeline is 100% idempotent on _update_by_query\n                        if (ctx.waf.rule_id != null && (ctx.waf.rule_id.equals('-') || ctx.waf.rule_id.equals('403_ENFORCED'))) {\n                            ctx.waf.rule_id = null;\n                        }\n                        String bestRule = ctx.waf.rule_id;\n                        int bestRank = 0;\n                        for (String rid : allRules) {\n                            int rank = 15;\n                            if (rid.startsWith('932') || rid.startsWith('933') || rid.startsWith('944')) { rank = 100; }\n                            else if (rid.startsWith('942')) { rank = 90; }\n                            else if (rid.startsWith('930') || rid.startsWith('931')) { rank = 85; }\n                            else if (rid.startsWith('941')) { rank = 80; }\n                            else if (rid.startsWith('934') || rid.startsWith('921')) { rank = 75; }\n                            else if (rid.startsWith('913') || rid.startsWith('911')) { rank = 60; }\n                            else if (rid.startsWith('943')) { rank = 40; }\n                            else if (rid.startsWith('920')) { rank = 30; }\n                            else if (rid.equals('949110') || rid.equals('980130')) { rank = 5; }\n                            if (rank > bestRank) {\n                                bestRank = rank;\n                                bestRule = rid;\n                            }\n                        }\n\n                        if (bestRule != null) {\n                            ctx.waf.rule_id = bestRule;\n                            if (ctx.message != null) {\n                                String marker = '[id \"' + bestRule + '\"]';\n                                int rPos = ctx.message.indexOf(marker);\n                                if (rPos >= 0) {\n                                    int lineEnd = ctx.message.indexOf('[id \"', rPos + marker.length());\n                                    if (lineEnd < 0) { lineEnd = ctx.message.length(); }\n                                    String lineSlice = ctx.message.substring(rPos, lineEnd);\n                                    int mPos = lineSlice.indexOf('[msg \"');\n                                    if (mPos >= 0) {\n                                        int mStart = mPos + 6;\n                                        int mEnd = lineSlice.indexOf('\"', mStart);\n                                        if (mEnd > mStart) {\n                                            ctx.waf.msg = lineSlice.substring(mStart, mEnd);\n                                        }\n                                    }\n                                    int sPos = lineSlice.indexOf('[severity \"');\n                                    if (sPos >= 0) {\n                                        int sStart = sPos + 11;\n                                        int sEnd = lineSlice.indexOf('\"', sStart);\n                                        if (sEnd > sStart) {\n                                            ctx.waf.severity = lineSlice.substring(sStart, sEnd);\n                                        }\n                                    }\n                                }\n                            }\n                        }\n                        if (allRules.size() > 0) {\n                            ctx.waf.all_rule_ids = allRules;\n                        }\n\n                        // 1. Determine WAF Enforcement Action (separated from Attack Classification)\n                        if (ctx.http.response.status_code == 403 || ctx.waf.rule_id == '949110' || allRules.contains('949110') || (ctx.message != null && ctx.message.contains('Access denied with code'))) {\n                            ctx.waf.action = 'BLOCK';\n                            ctx.http.response.status_code = 403;\n                        } else if (ctx.waf.rule_id != null) {\n                            ctx.waf.action = 'ALERT';\n                        } else {\n                            ctx.waf.action = 'ALLOW';\n                        }\n\n                        // 2. Classify Attack Type (Human-readable + Normalized slug)\n                        String r = ctx.waf.rule_id;\n                        if (r != null) {\n                            ctx.rule.id = r;\n                            ctx.rule.name = ctx.waf.msg;\n                            if (r.equals('949110') || r.equals('980130')) {\n                                ctx.waf.attack_type = 'Inbound Anomaly Threshold Block';\n                                ctx.attack.type = 'anomaly_threshold';\n                            } else if (r.equals('403_ENFORCED')) {\n                                ctx.waf.attack_type = 'WAF Enforced Block';\n                                ctx.attack.type = 'waf_enforced_block';\n                            } else if (r.startsWith('911') || r.startsWith('913')) {\n                                ctx.waf.attack_type = 'Scanner / Bad Bot Detection';\n                                ctx.attack.type = 'scanner';\n                            } else if (r.startsWith('920')) {\n                                ctx.waf.attack_type = 'Protocol Violation / Bad Host';\n                                ctx.attack.type = 'protocol_violation';\n                            } else if (r.startsWith('921')) {\n                                ctx.waf.attack_type = 'HTTP Request Smuggling / Splitting';\n                                ctx.attack.type = 'http_smuggling';\n                            } else if (r.startsWith('930')) {\n                                ctx.waf.attack_type = 'Local File Inclusion (LFI)';\n                                ctx.attack.type = 'lfi';\n                            } else if (r.startsWith('931')) {\n                                ctx.waf.attack_type = 'Remote File Inclusion (RFI)';\n                                ctx.attack.type = 'rfi';\n                            } else if (r.startsWith('932')) {\n                                ctx.waf.attack_type = 'Remote Code Execution (RCE)';\n                                ctx.attack.type = 'rce';\n                            } else if (r.startsWith('933')) {\n                                ctx.waf.attack_type = 'PHP Code Injection';\n                                ctx.attack.type = 'php_injection';\n                            } else if (r.startsWith('934')) {\n                                ctx.waf.attack_type = 'Node.js / Generic Injection';\n                                ctx.attack.type = 'generic_injection';\n                            } else if (r.startsWith('941')) {\n                                ctx.waf.attack_type = 'Cross-Site Scripting (XSS)';\n                                ctx.attack.type = 'xss';\n                            } else if (r.startsWith('942')) {\n                                ctx.waf.attack_type = 'SQL Injection (SQLi)';\n                                ctx.attack.type = 'sql_injection';\n                            } else if (r.startsWith('943')) {\n                                ctx.waf.attack_type = 'Session / Cookie Violation';\n                                ctx.attack.type = 'session_violation';\n                            } else if (r.startsWith('944')) {\n                                ctx.waf.attack_type = 'JAVA Code Injection';\n                                ctx.attack.type = 'java_injection';\n                            } else {\n                                ctx.waf.attack_type = 'OWASP CRS Rule ' + r;\n                                ctx.attack.type = 'crs_rule_' + r;\n                            }\n                        } else {\n                            if (ctx.waf.action == 'BLOCK') {\n                                ctx.waf.attack_type = 'WAF Enforced Block';\n                                ctx.waf.rule_id = '403_ENFORCED';\n                                ctx.waf.msg = 'HTTP 403 Forbidden - Critical Enforced by ModSecurity';\n                                ctx.waf.severity = 'CRITICAL';\n                                ctx.rule.id = '403_ENFORCED';\n                                ctx.rule.name = ctx.waf.msg;\n                                ctx.attack.type = 'waf_enforced_block';\n                            } else {\n                                ctx.waf.attack_type = 'Benign / Normal Traffic';\n                                ctx.waf.rule_id = '-';\n                                ctx.waf.msg = 'Normal Web Traffic (Passed)';\n                                ctx.waf.severity = 'Notice';\n                                ctx.attack.type = 'benign';\n                            }\n                        }\n                    }\n\n                    // 3. Fallback, Severity Normalization & ECS standard fields\n                    if (ctx.url.path == null) { ctx.url.path = '/'; }\n                    if (ctx.waf.msg == null) { ctx.waf.msg = ctx.waf.attack_type; }\n                    if (ctx.rule.name == null && ctx.waf.rule_id != '-') { ctx.rule.name = ctx.waf.msg; }\n\n                    // Map ModSecurity syslog numeric severity (0-5) to readable SOC labels\n                    String rawSev = ctx.waf.severity != null ? ctx.waf.severity.toString().trim().toUpperCase() : '';\n                    if (ctx.waf.action == 'ALLOW') {\n                        ctx.waf.severity = 'INFO';\n                    } else if (rawSev.equals('0') || rawSev.equals('1') || rawSev.equals('2') || rawSev.equals('EMERGENCY') || rawSev.equals('ALERT') || rawSev.equals('CRITICAL')) {\n                        ctx.waf.severity = 'CRITICAL';\n                    } else if (rawSev.equals('3') || rawSev.equals('ERROR') || rawSev.equals('HIGH')) {\n                        ctx.waf.severity = 'HIGH';\n                    } else if (rawSev.equals('4') || rawSev.equals('WARNING') || rawSev.equals('MEDIUM')) {\n                        ctx.waf.severity = 'MEDIUM';\n                    } else {\n                        ctx.waf.severity = 'LOW';\n                    }\n\n                    ctx.waf.mode = 'blocking';\n                    ctx.network.protocol = 'http';\n                    ctx.observer.name = ctx.host?.name != null ? ctx.host.name : 'ubuntuwaf';\n\n                    if (ctx.log_type == 'modsecurity_audit') {\n                        ctx.event.dataset = 'waf.modsecurity';\n                    } else if (ctx.log_type == 'nginx_error') {\n                        ctx.event.dataset = 'waf.nginx_error';\n                    } else if (ctx.log_type == 'nginx_access') {\n                        ctx.event.dataset = 'waf.nginx_access';\n                    }\n\n                    ctx.event.action = ctx.waf.action.toLowerCase();\n                    if (ctx.waf.action == 'BLOCK') {\n                        ctx.event.kind = 'alert';\n                        ctx.event.category = ['web', 'intrusion_detection'];\n                        ctx.event.type = ['denied'];\n                        ctx.event.outcome = 'success';\n                        ctx.event.severity = 3;\n                        if (ctx.attack.type == 'rce' || ctx.attack.type == 'sql_injection' || ctx.attack.type == 'lfi' || ctx.attack.type == 'soc_blocklist') {\n                            ctx.event.severity = 4;\n                        }\n                    } else if (ctx.waf.action == 'ALERT') {\n                        ctx.event.kind = 'alert';\n                        ctx.event.category = ['web', 'intrusion_detection'];\n                        ctx.event.type = ['indicator'];\n                        ctx.event.outcome = 'unknown';\n                        ctx.event.severity = 2;\n                    } else {\n                        ctx.event.kind = 'event';\n                        ctx.event.category = ['web'];\n                        ctx.event.type = ['allowed'];\n                        ctx.event.outcome = (ctx.http.response.status_code != null && ctx.http.response.status_code < 400) ? 'success' : 'failure';\n                        ctx.event.severity = 1;\n                    }\n\n                    if (ctx.transaction?.id != null) {\n                        ctx.event.id = ctx.transaction.id;\n                    }\n                "
+      }
+    }
+  ]
+}

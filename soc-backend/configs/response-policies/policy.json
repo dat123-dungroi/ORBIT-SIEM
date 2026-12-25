@@ -1,0 +1,23 @@
+{
+  "allowlist": [
+    "127.0.0.1",
+    "::1",
+    "192.168.26.1",
+    "192.168.26.2",
+    "192.168.26.152",
+    "192.168.26.154",
+    "192.168.26.155",
+    "192.168.26.254"
+  ],
+  "managed_waf_targets": [
+    "192.168.26.152",
+    "192.168.26.154",
+    "ubuntuwaf",
+    "lab.local"
+  ],
+  "auto_block_enabled": true,
+  "auto_block_min_severity": "critical",
+  "confidence_threshold": 80,
+  "default_ttl_minutes": 15,
+  "max_blocked_ips": 50
+}

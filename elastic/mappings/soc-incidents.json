@@ -1,0 +1,105 @@
+{
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "incident_id": {
+        "type": "keyword"
+      },
+      "dedup_key": {
+        "type": "keyword"
+      },
+      "title": {
+        "type": "text",
+        "fields": {
+          "keyword": {
+            "type": "keyword"
+          }
+        }
+      },
+      "severity": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "source_ip": {
+        "type": "ip"
+      },
+      "target": {
+        "type": "keyword"
+      },
+      "attack_types": {
+        "type": "keyword"
+      },
+      "detection_rules": {
+        "type": "keyword"
+      },
+      "alert_ids": {
+        "type": "keyword"
+      },
+      "evidence_event_ids": {
+        "type": "keyword"
+      },
+      "waf_rule_ids": {
+        "type": "keyword"
+      },
+      "urls": {
+        "type": "keyword"
+      },
+      "first_seen": {
+        "type": "date"
+      },
+      "last_seen": {
+        "type": "date"
+      },
+      "event_count": {
+        "type": "integer"
+      },
+      "alert_count": {
+        "type": "integer"
+      },
+      "response_status": {
+        "type": "keyword"
+      },
+      "response_id": {
+        "type": "keyword"
+      },
+      "assigned_to": {
+        "type": "keyword"
+      },
+      "notes": {
+        "type": "text"
+      },
+      "created_at": {
+        "type": "date"
+      },
+      "updated_at": {
+        "type": "date"
+      },
+      "contained_at": {
+        "type": "date"
+      },
+      "resolved_at": {
+        "type": "date"
+      },
+      "mttd_seconds": {
+        "type": "float"
+      },
+      "mttr_seconds": {
+        "type": "float"
+      },
+      "resolution": {
+        "type": "text"
+      },
+      "closing_reason": {
+        "type": "keyword"
+      },
+      "closed_at": {
+        "type": "date"
+      },
+      "closed_by": {
+        "type": "keyword"
+      }
+    }
+  }
+}

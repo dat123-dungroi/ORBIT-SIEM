@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "action_id": {
+        "type": "keyword"
+      },
+      "rule_id": {
+        "type": "keyword"
+      },
+      "action_type": {
+        "type": "keyword"
+      },
+      "actor": {
+        "type": "keyword"
+      },
+      "previous_version": {
+        "type": "integer"
+      },
+      "new_version": {
+        "type": "integer"
+      },
+      "changes_summary": {
+        "type": "text"
+      },
+      "change_note": {
+        "type": "text"
+      }
+    }
+  }
+}

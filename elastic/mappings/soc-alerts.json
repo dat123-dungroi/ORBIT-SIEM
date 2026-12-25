@@ -1,0 +1,84 @@
+{
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "alert_id": {
+        "type": "keyword"
+      },
+      "rule_id": {
+        "type": "keyword"
+      },
+      "rule_name": {
+        "type": "text",
+        "fields": {
+          "keyword": {
+            "type": "keyword"
+          }
+        }
+      },
+      "severity": {
+        "type": "keyword"
+      },
+      "confidence": {
+        "type": "integer"
+      },
+      "source_ip": {
+        "type": "ip"
+      },
+      "target": {
+        "type": "keyword"
+      },
+      "attack_types": {
+        "type": "keyword"
+      },
+      "event_count": {
+        "type": "integer"
+      },
+      "first_seen": {
+        "type": "date"
+      },
+      "last_seen": {
+        "type": "date"
+      },
+      "description": {
+        "type": "text"
+      },
+      "evidence_event_ids": {
+        "type": "keyword"
+      },
+      "evidence_urls": {
+        "type": "keyword"
+      },
+      "waf_rule_ids": {
+        "type": "keyword"
+      },
+      "incident_id": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "assigned_to": {
+        "type": "keyword"
+      },
+      "acknowledged": {
+        "type": "boolean"
+      },
+      "acknowledged_by": {
+        "type": "keyword"
+      },
+      "acknowledged_at": {
+        "type": "date"
+      },
+      "notes": {
+        "type": "text"
+      },
+      "updated_at": {
+        "type": "date"
+      }
+    }
+  }
+}

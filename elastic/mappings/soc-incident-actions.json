@@ -1,0 +1,37 @@
+{
+  "mappings": {
+    "dynamic": "false",
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "action_id": {
+        "type": "keyword"
+      },
+      "incident_id": {
+        "type": "keyword"
+      },
+      "action_type": {
+        "type": "keyword"
+      },
+      "actor": {
+        "type": "keyword"
+      },
+      "previous_value": {
+        "type": "keyword"
+      },
+      "new_value": {
+        "type": "keyword"
+      },
+      "details": {
+        "type": "text"
+      },
+      "response_id": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      }
+    }
+  }
+}

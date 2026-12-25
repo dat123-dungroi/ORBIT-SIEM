@@ -1,0 +1,3 @@
+# Place in /etc/sudoers.d/soc-agent (chmod 440)
+Defaults:soc-agent env_keep += "SSH_ORIGINAL_COMMAND"
+soc-agent ALL=(root) NOPASSWD: /usr/bin/python3 /opt/waf-agent/agent.py

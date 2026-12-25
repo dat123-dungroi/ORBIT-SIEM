@@ -1,0 +1,3 @@
+# Place in /home/soc-agent/.ssh/authorized_keys (chmod 600)
+# Restricts SSH key strictly to the 5 hardened agent subcommands (block, unblock, status, list, cleanup-expired).
+command="sudo /usr/bin/python3 /opt/waf-agent/agent.py",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA_REPLACE_WITH_SIEM_PUBLIC_KEY soc-backend@siem

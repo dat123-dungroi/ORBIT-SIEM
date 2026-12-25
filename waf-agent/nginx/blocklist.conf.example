@@ -1,0 +1,3 @@
+# SOC Managed Blocklist - DO NOT EDIT MANUALLY
+# Include this file inside your Nginx server {} block:
+#   include /etc/nginx/soc/blocklist.conf;
